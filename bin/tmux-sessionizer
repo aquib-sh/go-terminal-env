@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# tmux-sessionizer: pick a project with fzf and jump to its tmux session,
+# creating it if needed. New sessions get two windows: "edit" (nvim) and "term".
+#
+#   tmux-sessionizer            pick from the project folders
+#   tmux-sessionizer <dir>      open <dir> directly
+#   In tmux: Alt+o              same picker in a popup
+#
+# Project folders: $TMUX_SESSIONIZER_DIRS (colon-separated), otherwise whichever
+# of ~/Projects ~/projects ~/code ~/src ~/work exist. Every git repo up to 4
+# levels deep is listed, plus each top-level folder.
+set -euo pipefail
+
+roots=()
+if [[ -n ${TMUX_SESSIONIZER_DIRS:-} ]]; then
+    IFS=: read -r -a roots <<< "$TMUX_SESSIONIZER_DIRS"
+else
+    for d in "$HOME/Projects" "$HOME/projects" "$HOME/code" "$HOME/src" "$HOME/work"; do
+        [[ -d $d ]] && roots+=("$d")
+    done
+fi
+[[ ${#roots[@]} -gt 0 ]] || roots=("$HOME")
+
+if [[ $# -eq 1 ]]; then
+    dir=$1
+else
+    dir=$(
+        {
+            fd --hidden --no-ignore --type d --max-depth 5 '^\.git$' "${roots[@]}" --exec dirname {} 2>/dev/null || true
+            fd --type d --max-depth 1 . "${roots[@]}" 2>/dev/null | sed 's:/$::' || true
+        } | sort -u | sed "s:^$HOME:~:" | fzf --prompt='project> ' --height=100% --layout=reverse
+    ) || exit 0
+    dir=${dir/#\~/$HOME}
+fi
+
+[[ -d $dir ]] || { echo "not a directory: $dir" >&2; exit 1; }
+name=$(basename "$dir" | tr '.:' '__')
+
+if ! tmux has-session -t "=$name" 2>/dev/null; then
+    tmux new-session -d -s "$name" -c "$dir" -n edit
+    tmux send-keys -t "=$name:edit" 'nvim .' Enter
+    tmux new-window -d -t "=$name" -c "$dir" -n term
+fi
+
+if [[ -n ${TMUX:-} ]]; then
+    tmux switch-client -t "=$name"
+else
+    tmux attach-session -t "=$name"
+fi

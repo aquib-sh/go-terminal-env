@@ -1,0 +1,59 @@
+# Installs everything from scratch on fresh systems and runs scripts/check.sh.
+name: install
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1" # weekly: catches upstream changes (packages, releases)
+
+permissions:
+  contents: read
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: |
+          shellcheck -x -s bash install.sh uninstall.sh scripts/check.sh \
+            bin/clip bin/tmux-sessionizer config/shell/common.sh config/shell/bash.sh
+
+  linux:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "ubuntu:26.04", "fedora:latest", "archlinux:latest"]
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      TERM: xterm-256color
+    steps:
+      - uses: actions/checkout@v4
+      - name: install (runs as root in the container, so no sudo)
+        run: ./install.sh --skip-ghostty
+      - name: check
+        run: ./scripts/check.sh
+      - name: re-run is a no-op
+        run: ./install.sh --skip-ghostty --skip-go-tools
+      - name: uninstall
+        run: ./uninstall.sh && test ! -L "$HOME/.config/nvim"
+
+  macos:
+    runs-on: macos-latest
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      TERM: xterm-256color
+    steps:
+      - uses: actions/checkout@v4
+      - name: install
+        run: ./install.sh
+      - name: check
+        run: ./scripts/check.sh
+      - name: uninstall
+        run: ./uninstall.sh && test ! -L "$HOME/.config/nvim"

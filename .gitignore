@@ -1,0 +1,4 @@
+# Machine-specific overrides live outside the repo, but keep strays out too.
+local.conf
+*.bak-*
+bench-*.txt
