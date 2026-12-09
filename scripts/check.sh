@@ -84,7 +84,10 @@ if command -v nvim >/dev/null && command -v gopls >/dev/null; then
     tmp=$(mktemp -d)
     printf 'module example.com/check\n\ngo 1.24\n' > "$tmp/go.mod"
     printf 'package main\n\nfunc main() {}\n' > "$tmp/main.go"
-    res=$(cd "$tmp" && timeout 90 nvim --headless main.go \
+    # Cap the run at 90s where a timeout command exists (macOS has none by default).
+    to=""; command -v timeout >/dev/null && to="timeout 90"; command -v gtimeout >/dev/null && to="gtimeout 90"
+    # shellcheck disable=SC2086
+    res=$(cd "$tmp" && $to nvim --headless main.go \
         -c 'lua vim.wait(30000, function() return #vim.lsp.get_clients({ bufnr = 0, name = "gopls" }) > 0 end, 200)' \
         -c 'lua io.stdout:write("lsp=" .. #vim.lsp.get_clients({ bufnr = 0, name = "gopls" }) .. " ts=" .. tostring(vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()] ~= nil) .. "\n")' \
         -c 'qa!' 2>&1)

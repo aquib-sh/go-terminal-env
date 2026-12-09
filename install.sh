@@ -387,8 +387,13 @@ if [ "$OS" != macos ] && [ "$DO_PACKAGES" = 1 ]; then
     cur=$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo 0)
     if [ "$cur" -lt 524288 ]; then
         step "File watchers: raising inotify limit ($cur -> 524288) for air, gotestsum --watch and gopls"
-        echo 'fs.inotify.max_user_watches=524288' | $SUDO tee /etc/sysctl.d/90-inotify.conf >/dev/null
-        $SUDO sysctl -q -p /etc/sysctl.d/90-inotify.conf 2>/dev/null || info "applies after the next reboot"
+        # Best effort: minimal systems (containers) may lack /etc/sysctl.d or sysctl.
+        if $SUDO mkdir -p /etc/sysctl.d \
+            && echo 'fs.inotify.max_user_watches=524288' | $SUDO tee /etc/sysctl.d/90-inotify.conf >/dev/null; then
+            $SUDO sysctl -q -p /etc/sysctl.d/90-inotify.conf 2>/dev/null || info "applies after the next reboot"
+        else
+            warn "couldn't raise the inotify limit; see Troubleshooting in the README"
+        fi
     fi
 fi
 
